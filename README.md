@@ -97,6 +97,7 @@ Valence rules:
 - **Build 3D** starts from the drawing (so double bonds keep the cis/trans geometry you drew), adds hydrogens in ideal directions, and minimises the Universal Force Field (Rappé et al., 1992: bonds, angles, torsions, inversions and van der Waals, no electrostatics) with L-BFGS. Atom typing follows RDKit, and the energies agree with RDKit's UFF.
 - Bridged and caged ring systems (norbornane, camphor, adamantane, cubane), and strained results, are also embedded by distance geometry; the lowest-energy result that keeps the drawn double-bond geometry wins.
 - The drawing has no wedges, so stereocentres come out as the optimisation leaves them. UFF finds the nearest minimum, not necessarily the global one: optimise the monomer with your quantum-chemistry method before production runs.
+- **Optimise (UFF)** in 3D edit opens a window that plots the energy and the RMS gradient against the step while the optimiser runs, with the convergence thresholds marked; **Stop** keeps the geometry reached, and **Copy CSV** copies the data.
 
 ### 3D edit
 
