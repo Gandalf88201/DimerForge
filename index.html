@@ -386,6 +386,12 @@ kbd{font:500 11px "IBM Plex Mono",monospace;border:1px solid var(--line-2);borde
         <div class="acts"><button class="pri" id="skBuild">Build 3D as molecule A</button></div>
         <div class="msg" id="skBuildMsg" aria-live="polite"></div>
         <p class="note">Build 3D adds the hydrogens and optimises the geometry with the UFF force field, then makes it molecule A for the dimer, with its bond orders and formal charges.</p>
+        <h3>Save</h3>
+        <div class="seg joined" id="skSvWhat" role="group" aria-label="What to save"></div>
+        <div class="seg joined" id="skSvFmt" role="group" aria-label="File format to save"></div>
+        <div class="acts"><button id="skSave">Save</button></div>
+        <div class="msg" id="skSaveMsg" aria-live="polite"></div>
+        <p class="note">Saves the drawing as a 3D structure (hydrogens and UFF, as Build 3D) without changing molecule A. The dimer is two copies of the drawn molecule, placed with the Dimer tab's current parameters. Charge and multiplicity come from the drawing; Gaussian and ORCA files use the method line and the counterpoise or fragment option set in the Export tab.</p>
         <p class="note" id="rdkStat"></p>
         </div>
 
@@ -582,6 +588,7 @@ kbd{font:500 11px "IBM Plex Mono",monospace;border:1px solid var(--line-2);borde
 <li><b>SMILES.</b> Type or paste a SMILES and press <b>Load</b> (or <kbd>Enter</kbd>); the field shows the canonical SMILES of the drawing, and <b>Copy</b> copies it. <b>Examples</b> loads common molecules. <b>Sketch molecule A</b> turns the current molecule A into a drawing, with the bond orders and charges it has (or guesses).</li>
 <li><b>Chemistry check</b> lists any problem, with the atoms by element and number (the numbers are also drawn next to flagged atoms), and gives the formula, molar mass, atom count, net charge, spin multiplicity, SMILES and InChIKey.</li>
 <li><b>Build 3D as molecule A</b> adds the hydrogens, makes a 3D structure and optimises it with the UFF force field (see <a href="#h-uff">3D structures and UFF</a>). The result replaces molecule A, keeps its bond orders and formal charges for the MOL/SDF export, and sets the charge and multiplicity of A and B in the Export tab. The designer then switches to 3D edit; Undo there brings back the previous molecule.</li>
+<li><b>Save</b> writes the drawing to a file without changing molecule A. Choose <b>Molecule</b> or <b>Dimer A+B</b>, and a format: XYZ, PDB, MOL/SDF, Gaussian or ORCA. The molecule is built in 3D first, as by Build 3D (the build is reused until you change the drawing). The dimer is two copies of the drawn molecule, placed with the Dimer tab's current d, slip, tilt, twist and Mirror B, and the message warns when a contact is under 75% of the vdW sum. The charge and multiplicity come from the drawing (for the dimer, twice the charge, and the multiplicity as in the Export tab); MOL/SDF keeps the drawn bond orders and charges; Gaussian and ORCA files use the Export tab's method line and its counterpoise or fragment option. Coordinates follow the Export tab's <b>Coordinates in the molecular frame</b> option.</li>
 </ul>
 <p><b>3D edit</b></p>
 <ul>
@@ -1415,7 +1422,7 @@ function toSDF(X){
 }
 function toGJF(X,chk=fileBase()){
   const cp=X.dimer&&EXP.cp;let route=EXP.gm.trim()||'#p';if(cp&&!/counterpoise/i.test(route))route+=' counterpoise=2';
-  const qm=cp?`${X.q} ${X.m} ${EXP.qA} ${EXP.mA} ${EXP.qB} ${EXP.mB}`:`${X.q} ${X.m}`;
+  const F=X.fq||EXP,qm=cp?`${X.q} ${X.m} ${F.qA} ${F.mA} ${F.qB} ${F.mB}`:`${X.q} ${X.m}`;
   return[`%chk=${chk}.chk`,route,'',X.title.replace(/[@#]/g,' ').trim(),'',qm,...X.atoms.map(a=>(cp?`${a.e}(Fragment=${a.f})`:a.e).padEnd(16)+a.p.map(x=>fmt(x,6).padStart(14)).join('')),'',''].join('\n');
 }
 function toORCA(X){
@@ -1947,10 +1954,14 @@ $('copy').addEventListener('click',async()=>{try{await navigator.clipboard.write
 let downloads=null;
 const standalone=!(window.claude&&claude.use);
 if(standalone)$('dl').hidden=false;
-else claude.use('downloads').then(d=>{if(d){downloads=d;$('dl').hidden=false}}).catch(()=>{});
-$('dl').addEventListener('click',async()=>{
-  if(standalone){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([outText],{type:'text/plain'}));a.download=outName;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);$('outmsg').textContent='Saved '+outName;return}
-  if(!downloads)return;try{await downloads.save({filename:outName,data:outText});$('outmsg').textContent='Saved '+outName}catch(e){$('outmsg').textContent='Download was not completed.'}});
+else claude.use('downloads').then(d=>{if(d){downloads=d;$('dl').hidden=false;skSaveState()}}).catch(()=>{});
+/* Save text as a file: a browser download, or the host's downloads capability. Resolves to true when saved. */
+async function saveFile(text,fname){
+  if(standalone){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);return true}
+  if(!downloads)return false;try{await downloads.save({filename:fname,data:text});return true}catch{return false}
+}
+const canSave=()=>standalone||!!downloads;
+$('dl').addEventListener('click',async()=>{if(!canSave())return;$('outmsg').textContent=await saveFile(outText,outName)?'Saved '+outName:'Download was not completed.'});
 
 /* ============================== scan ============================== */
 /* A full grid over the ticked parameters. Each point is one dimer (copy B placed by that parameter set). */
@@ -2567,7 +2578,7 @@ function resetAll(opts={}){
   $('optFrame').checked=true;$('optHeavy').checked=true;$('optSwap').checked=false;$('optLabels').checked=true;
   ['dimer','design','crystal'].forEach(k=>{views[k]=VIEWS.obl;zooms[k]=1});
   ['src','file','dPick','delOther','dmeasVal','skSmi','skOther'].forEach(id=>$(id).value='');
-  ['dmsg','dsel','scTip','scProg','outmsg','cxWarn','scCount','skMsg','skBuildMsg'].forEach(id=>$(id).textContent='');
+  ['dmsg','dsel','scTip','scProg','outmsg','cxWarn','scCount','skMsg','skBuildMsg','skSaveMsg'].forEach(id=>$(id).textContent='');SKS.what='mol';SKS.fmt='xyz';SK.built=null;
   try{localStorage.removeItem('dimer-builder')}catch{}
   sync();syncExp();setTab('dimer');
   $('inmsg').className='msg';$('inmsg').textContent='Started over: everything is cleared. Use Open…, Paste or Examples in the top bar, or start from a template in the Design tab.';
@@ -3063,7 +3074,7 @@ function skTry(fn){const G=JSON.parse(JSON.stringify(SK.G)),r=fn(G);if(r===false
 function skCommit(G,msg){SK.undo.push(JSON.stringify(SK.G));if(SK.undo.length>100)SK.undo.shift();SK.redo=[];SK.G=G;skChanged();skMsg(typeof msg==='string'?msg:'')}
 function skBlocked(t){skMsg('Blocked. '+t.why,true);SK.flash={ids:t.ids,t:performance.now()};draw();setTimeout(draw,1300)}
 function skEdit(fn){const t=skTry(fn);if(t.ok){skCommit(t.G,t.r);return true}if(t.why)skBlocked(t);return false}
-function skChanged(){SK.ver++;SK.an=skAnalyze();SK.rd=null;skBMsg('');skCheckSoon();render()}
+function skChanged(){SK.ver++;SK.an=skAnalyze();SK.rd=null;skBMsg('');skSvMsg('');skCheckSoon();render()}
 let skTimer=0;
 function skCheckSoon(){
   clearTimeout(skTimer);if(!SK.G.atoms.length||RDK.st!=='ready'){SK.rd=null;if(tab==='design')skPanel();return}
@@ -3283,7 +3294,7 @@ function skPanel(){
   [...$('skEl').children].forEach(b=>b.setAttribute('aria-pressed',SK.tool==='el:'+b.dataset.e));
   [...$('skTools').querySelectorAll('button')].forEach(b=>b.setAttribute('aria-pressed',SK.tool===b.dataset.t));
   $('skUndo').disabled=!SK.undo.length;$('skRedo').disabled=!SK.redo.length;
-  const n=an.atoms.length;$('skBuild').disabled=!n;$('skTidy').disabled=!n||RDK.st==='failed';$('skCopy').disabled=!n;
+  const n=an.atoms.length;$('skBuild').disabled=!n;skSaveState();$('skTidy').disabled=!n||RDK.st==='failed';$('skCopy').disabled=!n;
   const items=n?an.issues.slice():[{lvl:'info',text:'Nothing drawn yet.'}];
   if(rd&&!rd.ok)items.push({lvl:'warn',text:`RDKit does not accept this structure: ${rd.error}`});
   $('skCheck').innerHTML=items.map(x=>`<li class="${x.lvl}">${esc(x.text)}</li>`).join('');
@@ -3348,6 +3359,52 @@ function skBuild(){
     $('skBuild').disabled=false;
   },20);
 }
+/* Save the drawing (or a dimer of it) without touching molecule A. The 3D build is cached per drawing version. */
+const SKS={what:'mol',fmt:'xyz'};
+const skSvMsg=(t,err)=>{$('skSaveMsg').className='msg'+(err?' err':'');$('skSaveMsg').textContent=t};
+function skBuilt(an){if(!SK.built||SK.built.ver!==SK.ver)SK.built={ver:SK.ver,B3:build3D(an.atoms,an.bonds)};return SK.built.B3}
+const skName=an=>(SK.name||formula(an.els)).replace(/[^\w.-]+/g,'_').slice(0,40)||'sketch';
+function skExportSet(what=SKS.what,s=state){
+  const an=SK.an||skAnalyze(),B3=skBuilt(an),M=B3.M,fr=frameOf(M.atoms),inFrame=$('optFrame').checked;
+  const conv=inFrame?(p=>p):(p=>add(fr.c,mv(tr(fr.F),p))),nm=skName(an),ft=inFrame?'molecular frame':'input frame';
+  const bonds=M.bonds.map(([i,j])=>[i,j]),ord=M.bonds.map(b=>b[2]),chg=M.atoms.map(a=>a.q||0),q=an.q,m=an.mult;
+  const A=fr.local.map((p,i)=>({e:M.atoms[i].e,p:conv(p),f:1}));
+  if(what!=='dimer')return{atoms:A,bonds,known:{ord,chg},title:`${nm} | 3D from the 2D sketch, UFF | ${ft}`,q,m,name:nm,B3};
+  const P=poseM(s),t=[s.sl,s.ss,s.d],n=A.length,Bl=fr.local.map(p=>add(mv(P,p),t));
+  let worst=1e9;fr.local.forEach((a,i)=>Bl.forEach((b,j)=>{const r=dist(a,b)/(vdw(M.atoms[i].e)+vdw(M.atoms[j].e));if(r<worst)worst=r}));
+  return{atoms:A.concat(Bl.map((p,j)=>({e:M.atoms[j].e,p:conv(p),f:2}))),bonds:bonds.concat(bonds.map(([i,j])=>[i+n,j+n])),known:{ord:ord.concat(ord),chg:chg.concat(chg)},
+    title:`${nm} dimer | ${paramTag(s)} | ${ft} | A=1-${n} B=${n+1}-${2*n}`,q:2*q,m:2*m-1,fq:{qA:q,mA:m,qB:q,mB:m},dimer:true,worst,name:nm,B3};
+}
+function skFile(what=SKS.what,fmtK=SKS.fmt,s=state){
+  const X=skExportSet(what,s),base=what==='dimer'?`${X.name}_dimer_d${fmt(s.d)}_sl${fmt(s.sl)}_ss${fmt(s.ss)}_tl${fmt(s.tl,0)}_ts${fmt(s.ts,0)}_tw${fmt(s.tw,0)}${s.mir?'_m':''}`:X.name;
+  const text=fmtK==='gjf'?toGJF(X,base):{xyz:toXYZ,pdb:toPDB,sdf:toSDF,orca:toORCA}[fmtK](X);
+  return{X,text,name:base+'.'+FMTS.find(f=>f[0]===fmtK)[2]};
+}
+function skSaveState(){
+  [...$('skSvWhat').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===SKS.what));
+  [...$('skSvFmt').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===SKS.fmt));
+  const n=(SK.an||skAnalyze()).atoms.length;$('skSave').disabled=!n||!canSave();
+  $('skSave').textContent=`Save ${SKS.what==='dimer'?'dimer':'molecule'} as .${FMTS.find(f=>f[0]===SKS.fmt)[2]}`;
+}
+function skSave(){
+  const an=SK.an||skAnalyze();if(!an.atoms.length){skSvMsg('Draw something first.',true);return}
+  if(an.issues.some(x=>x.lvl==='err')){skSvMsg('Fix the atoms marked in red first.',true);return}
+  const cached=SK.built&&SK.built.ver===SK.ver;skSvMsg(cached?'Saving…':'Building and optimising…');$('skSave').disabled=true;
+  setTimeout(async()=>{
+    try{
+      const F=skFile(),res=F.X.B3.res,ok=await saveFile(F.text,F.name);
+      if(!ok)skSvMsg('Download was not completed.',true);
+      else skSvMsg(`Saved ${F.name}: ${F.X.atoms.length} atoms${F.X.dimer?' (two molecules)':''}, UFF energy of the molecule ${fmt(res.E,2)} kcal/mol${res.conv?'':' (not fully converged)'}.`+
+        (F.X.dimer&&F.X.worst<SCAN_CLASH?` Clash: the tightest contact is ${fmt(F.X.worst*100,0)}% of the vdW sum; check the Dimer tab's parameters.`:''),F.X.dimer&&F.X.worst<SCAN_CLASH);
+    }catch(err){skSvMsg('Save failed: '+err.message,true)}
+    skSaveState();
+  },20);
+}
+$('skSvWhat').innerHTML=[['mol','Molecule'],['dimer','Dimer A+B']].map(([k,l])=>`<button data-w="${k}">${l}</button>`).join('');
+$('skSvFmt').innerHTML=FMTS.map(([k,l])=>`<button data-f="${k}">${l}</button>`).join('');
+$('skSvWhat').addEventListener('click',e=>{const b=e.target.closest('button');if(b){SKS.what=b.dataset.w;skSvMsg('');skSaveState();save()}});
+$('skSvFmt').addEventListener('click',e=>{const b=e.target.closest('button');if(b){SKS.fmt=b.dataset.f;skSvMsg('');skSaveState();save()}});
+$('skSave').onclick=skSave;
 $('skEl').innerHTML=SK_ELEMS.map(e=>`<button data-e="${e}">${e}</button>`).join('');
 $('skEl').addEventListener('click',e=>{const b=e.target.closest('button');if(b){SK.tool='el:'+b.dataset.e;$('skOther').value='';skPanel()}});
 $('skOther').addEventListener('input',e=>{const v=e.target.value.trim();if(!v)return;const s=elementOf(v);if(s&&el(v.replace(/[^A-Za-z]/g,''))===s){SK.tool='el:'+s;skMsg(`Drawing ${s}.`);skPanel()}else skMsg(`"${v}" is not an element symbol.`,true)});
@@ -3422,13 +3479,14 @@ function save(){
     opts:{frame:$('optFrame').checked,heavy:$('optHeavy').checked,swap:$('optSwap').checked,labels:$('optLabels').checked},
     exp:EXP,scan:SCAN,empty:!mol,mol:mol?molXYZ(mol.atoms):null,partner:mol&&partner?molXYZ(partner.atoms):null,
     chem:mol&&mol.atoms.some(a=>a.q!=null||a.bo)?mol.atoms.map(a=>[a.q??null,a.rad||0,a.bo?Object.entries(a.bo).map(([id,o])=>[idxOf(+id),o]).filter(x=>x[0]>=0):null]):null,
-    mode:D.mode,sk:SK.G.atoms.length?{atoms:SK.G.atoms.map(a=>[a.e,+a.x.toFixed(3),+a.y.toFixed(3),a.q||0,a.rad||0]),bonds:SK.G.bonds.map(b=>[SK.G.atoms.findIndex(a=>a.id===b.a),SK.G.atoms.findIndex(a=>a.id===b.b),b.o]),name:SK.name}:null}))}catch{}
+    mode:D.mode,sks:SKS,sk:SK.G.atoms.length?{atoms:SK.G.atoms.map(a=>[a.e,+a.x.toFixed(3),+a.y.toFixed(3),a.q||0,a.rad||0]),bonds:SK.G.bonds.map(b=>[SK.G.atoms.findIndex(a=>a.id===b.a),SK.G.atoms.findIndex(a=>a.id===b.b),b.o]),name:SK.name}:null}))}catch{}
 }
 function restore(){
   let s=null;try{s=JSON.parse(localStorage.getItem('dimer-builder')||'null')}catch{}
   if(!s||(!s.src&&!s.empty))return false;
   try{
     if(s.mode==='3d'||s.mode==='2d')D.mode=s.mode;
+    if(s.sks){if(s.sks.what==='dimer'||s.sks.what==='mol')SKS.what=s.sks.what;if(FMTS.some(f=>f[0]===s.sks.fmt))SKS.fmt=s.sks.fmt}
     if(s.sk&&Array.isArray(s.sk.atoms)){const G={atoms:[],bonds:[]};s.sk.atoms.forEach(([e,x,y,q,r])=>{const a=skNewAtom(G,elementOf(e)||'C',+x||0,+y||0);a.q=q|0;a.rad=r|0});
       (s.sk.bonds||[]).forEach(([i,j,o])=>{if(G.atoms[i]&&G.atoms[j])G.bonds.push({a:G.atoms[i].id,b:G.atoms[j].id,o:Math.min(3,Math.max(1,o|0))})});SK.G=G;SK.name=s.sk.name||'';SK.an=null;SK.view.fit=true}
     if(s.opts){$('optFrame').checked=s.opts.frame!==false;$('optHeavy').checked=s.opts.heavy!==false;$('optSwap').checked=!!s.opts.swap;$('optLabels').checked=s.opts.labels!==false}
@@ -3457,7 +3515,7 @@ window.dimerforge={parseXYZ,parseCIF,elementOf,euler,neighbours,load,setTab,tidy
   loadPair:i=>{cryst.pairSel=i;loadPair()},selectCrystalMol,get out(){return outText},
   SCAN,scanDef,buildMap,generateScan,syncScan,get mapData(){return mapData},resetAll,applyTheme,setDock,setDockH,openHelp,helpSearch,
   valences,valenceReport,assignOrders,chemKnown,perceive,uffSetup,uffMinimize,uffOptimise,drawingTo3D,build3D,dgEmbed,drawnEZ,molblock,parseMolblock,foldHydrogens,
-  SK,RDK,rdk,skAnalyze,skClick,skKey,skEdit,skUndo,skRedo,skLoadSmiles,skTidy,skFromA,skBuild,setMode,check3D,fillH,optimise3D,guard3D,
+  SK,RDK,rdk,skAnalyze,skClick,skKey,skEdit,skUndo,skRedo,skLoadSmiles,skTidy,skFromA,skBuild,SKS,skExportSet,skFile,skSave,setMode,check3D,fillH,optimise3D,guard3D,
   skScreen:(x,y)=>skGeo().S(x,y)};
 }
 </script>

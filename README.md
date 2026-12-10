@@ -83,6 +83,7 @@ The sketcher works like the molecule builder on [moleculesfriends.eu](https://mo
 - **SMILES.** Load a SMILES, copy the canonical SMILES of the drawing, or pick one of the examples. **Sketch molecule A** turns the current molecule A (from a file, a crystal or a template) into a drawing.
 - **Chemistry check.** The formula, molar mass, atom count, net charge, spin multiplicity, SMILES and InChIKey, and a list of anything unusual, with the atoms by element and number.
 - **Build 3D as molecule A** adds the hydrogens, builds a 3D structure and optimises it with UFF. It becomes molecule A, with its bond orders and formal charges (used by the MOL/SDF export), and the Export tab's charges and multiplicities are set from the drawing.
+- **Save** writes the drawn molecule, or a dimer of it, to a file (XYZ, PDB, MOL/SDF, Gaussian or ORCA) without changing molecule A. The molecule is built in 3D as by Build 3D; the dimer is two copies placed with the Dimer tab's current parameters, with a warning if they clash.
 
 Valence rules:
 
