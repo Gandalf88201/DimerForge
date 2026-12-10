@@ -186,6 +186,19 @@ textarea{width:100%;font-size:12px;resize:none;background:var(--sunken)}
 
 /* ---------- narrow or short windows: stack and scroll the page ---------- */
 
+/* ---------- UFF convergence window ---------- */
+dialog#uffDlg{width:min(760px,94vw);max-width:none;padding:0;border:1px solid var(--line-2);border-radius:8px;background:var(--surface);color:var(--ink);box-shadow:0 18px 60px rgba(0,0,0,.35)}
+dialog#uffDlg::backdrop{background:rgba(8,12,16,.35)}
+.ubody{padding:10px 14px 12px}
+.ustat{display:flex;flex-wrap:wrap;gap:4px 18px;font:500 12.5px "IBM Plex Mono",monospace;margin:0 0 8px}.ustat span{color:var(--mute);font-family:"IBM Plex Sans",sans-serif;font-weight:400;margin-right:4px}
+#uffPlot{display:block;width:100%;height:340px}
+#uffPlot text{font:11px "IBM Plex Sans",sans-serif;fill:var(--mute)}#uffPlot .ttl{fill:var(--ink);font-weight:600}
+#uffPlot .ax{stroke:var(--line-2);fill:none}#uffPlot .gr{stroke:var(--line);fill:none}
+#uffPlot .cE{stroke:var(--accent);fill:none;stroke-width:1.6}#uffPlot .cG{stroke:var(--sel);fill:none;stroke-width:1.6}
+#uffPlot .thr{stroke:var(--danger);stroke-dasharray:5 4;fill:none}#uffPlot .thr2{stroke:var(--mute);stroke-dasharray:2 4;fill:none}#uffPlot .lt{fill:var(--danger)}
+.ufoot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}.ufoot .msg{flex:1 1 260px;min-height:0}
+@media (max-width:560px){#uffPlot{height:300px}}
+
 /* ---------- manual ---------- */
 dialog#help{width:min(1120px,94vw);height:min(88vh,920px);max-width:none;max-height:none;padding:0;border:1px solid var(--line-2);border-radius:8px;background:var(--surface);color:var(--ink);box-shadow:0 18px 60px rgba(0,0,0,.35);overflow:hidden}
 dialog#help[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
@@ -482,6 +495,19 @@ kbd{font:500 11px "IBM Plex Mono",monospace;border:1px solid var(--line-2);borde
 </main>
 </div>
 
+<dialog id="uffDlg" aria-labelledby="uffTitle">
+  <div class="hhead">
+    <h2 id="uffTitle">UFF optimisation</h2>
+    <div class="seg joined" id="uffScale" role="group" aria-label="Energy axis"><button data-s="E">Energy</button><button data-s="dE" title="Energy above the lowest energy reached, on a log scale">ΔE (log)</button></div>
+    <span style="flex:1"></span>
+    <button id="uffStop" class="pri">Stop <kbd>Esc</kbd></button><button id="uffClose" class="ghost">Close</button>
+  </div>
+  <div class="ubody">
+    <div class="ustat" id="uffStat"></div>
+    <svg id="uffPlot" role="img" aria-label="Energy and RMS gradient against optimisation step"></svg>
+    <div class="ufoot"><div class="msg" id="uffMsg" aria-live="polite"></div><button id="uffCsv" class="ghost">Copy CSV</button></div>
+  </div>
+</dialog>
 <dialog id="help" aria-labelledby="helpTitle">
   <div class="hhead">
     <h2 id="helpTitle">DimerForge manual</h2>
@@ -782,7 +808,8 @@ kbd{font:500 11px "IBM Plex Mono",monospace;border:1px solid var(--line-2);borde
 <ul>
 <li>The minimiser finds the minimum nearest the start, which need not be the lowest conformation. Energies are in kcal/mol and compare conformations of the same molecule, not different molecules.</li>
 <li>The drawing has no wedges, so stereocentres (and, for example, cis- or trans-decalin) come out as the optimisation leaves them. Check them before you use the geometry.</li>
-<li><b>Optimise (UFF)</b> in 3D edit applies the same force field to the current molecule A, with its known or guessed bond orders and charges.</li>
+<li><b>Optimise (UFF)</b> in 3D edit applies the same force field to the current molecule A, with its known or guessed bond orders and charges. It opens a window that follows the run live: the energy (or, with <b>ΔE (log)</b>, its distance above the lowest energy reached, on a log scale) and the RMS gradient against the step. The gradient plot marks both ways the run can converge: an RMS gradient under 10<sup>−4</sup>&nbsp;kcal/(mol·Å), or an energy that stops changing (relative change under 10<sup>−10</sup>) with the RMS gradient under 10<sup>−2</sup>. The run stops after 2000 steps. <b>Stop</b> (or <kbd>Esc</kbd>) ends it early and keeps the geometry reached; Undo brings back the one before. <b>Copy CSV</b> copies the step, energy, RMS gradient and step length of every step.</li>
+<li>The energies agree with RDKit's UFF (2026.09) to 10<sup>−4</sup>&nbsp;kcal/mol for the molecules tested, from hydrocarbons and heteroaromatics to TTF and BEDT-TTF. Two known differences: RDKit's aromaticity model calls quinoid rings with exocyclic C=C bonds aromatic (the ring of TCNQ), where DimerForge keeps the alternating single and double bonds, as in the crystal; and RDKit has no UFF type for four-coordinate sulfur(VI) in sulfonamides and sulfones, where DimerForge uses S_3+6.</li>
 <li>UFF geometries are a good start, not a final answer: optimise the monomer with your quantum-chemistry method before building production dimers.</li>
 </ul>
 </section>
@@ -1916,6 +1943,7 @@ $('dAll').onclick=()=>{if(needMol())return;D.sel=mol.atoms.map(a=>a.id);render()
 $('dTpl').innerHTML=Object.keys(TEMPLATES).map(k=>`<option>${k}</option>`).join('');
 $('dNew').onclick=()=>{const k=$('dTpl').value,before=mol?snap():null;setMol(TEMPLATES[k](),k,`Template: ${k}.`);if(before)D.undo=[before];render();dmsg(`Started from ${k}.`)};
 document.addEventListener('keydown',e=>{
+  if(document.querySelector('dialog[open]'))return;
   if(tab==='design'&&D.mode==='2d'&&!e.target.closest('input,textarea,select')){
     const k=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey;
     if(mod&&k==='z'&&!e.shiftKey){e.preventDefault();skUndo()}else if(mod&&(k==='y'||(k==='z'&&e.shiftKey))){e.preventDefault();skRedo()}
@@ -2713,6 +2741,9 @@ function perceive(A,B){
         else if(adj[x].some(b=>b.o===3)){ok=false;break}
         else if(lp[x]>=1)e+=2}
       if(ok&&e%4===2){ringAr[r]=true;changed=true;R.forEach((x,t)=>{arom[x]=true;aromB.add(bondK.get(bk(x,R[(t+1)%R.length])))})}})}
+  /* As in RDKit (isAtomConjugCand), a two-coordinate S conjugates only inside an aromatic ring (thiophene), not in
+     thioethers or the 1,3-dithiole rings of TTF: there it stays sp³ (S_3+2), and its neighbours are not conjugated through it. */
+  A.forEach((a,i)=>{if(donor[i]&&a.e==='S'&&!arom[i]){hyb[i]='SP3';donor[i]=false}});
   const bo=B.map(([,,o],k)=>aromB.has(k)?1.5:o);
   /* Conjugated bonds (RDKit's notion, simplified): aromatic, or between π-system atoms where the π system is not an isolated double bond. */
   const pis=A.map((a,i)=>(hyb[i]==='SP2'||hyb[i]==='SP')&&(pi[i]>0||donor[i]||arom[i]));
@@ -2810,11 +2841,14 @@ function uffSetup(A,B){
   return{n,energy,P,types:P.label,approx,terms:{bonds:bondT.length,angles:angT.length,torsions:torT.length,inversions:invT.length,vdw:vdwT.length}};
 }
 /* L-BFGS minimisation with a backtracking line search; no atom moves more than 0.3 Å per step. */
-function uffMinimize(ff,X,{maxIt=2000,gtol=1e-4,etol=1e-10}={}){
+/* L-BFGS as a generator: yields {it,E,rms,step} at the start and after every accepted step, returns {E,it,conv,rms}.
+   Converged when the RMS gradient is under gtol, or when the energy stops changing and the RMS gradient is under 100·gtol. */
+function* uffSteps(ff,X,{maxIt=2000,gtol=1e-4,etol=1e-10}={}){
   const N=X.length,m=8,S=[],Y=[],RH=[];
   let G=new Float64Array(N),E=ff.energy(X,G),it=0,conv=false;
   const dotv=(a,b)=>{let s=0;for(let i=0;i<N;i++)s+=a[i]*b[i];return s};
   const rms=g=>Math.sqrt(dotv(g,g)/Math.max(1,N));
+  yield{it:0,E,rms:rms(G),step:0};
   for(;it<maxIt;it++){
     if(rms(G)<gtol){conv=true;break}
     const q=Float64Array.from(G),al=[];
@@ -2831,10 +2865,13 @@ function uffMinimize(ff,X,{maxIt=2000,gtol=1e-4,etol=1e-10}={}){
     const s=new Float64Array(N),y=new Float64Array(N);for(let i=0;i<N;i++){s[i]=Xn[i]-X[i];y[i]=Gn[i]-G[i]}
     const sy=dotv(s,y);if(sy>1e-12){S.push(s);Y.push(y);RH.push(1/sy);if(S.length>m){S.shift();Y.shift();RH.shift()}}
     const dE=E-En;X.set(Xn);G=Gn.slice();E=En;
+    yield{it:it+1,E,rms:rms(G),step:Math.sqrt(dotv(s,s))};
     if(dE<etol*Math.max(1,Math.abs(E))&&rms(G)<gtol*100){conv=true;it++;break}
   }
   return{E,it,conv,rms:rms(G)};
 }
+function uffMinimize(ff,X,opts){const g=uffSteps(ff,X,opts);let r;while(!(r=g.next()).done);return r.value}
+const UFF_GTOL=1e-4;
 /* ============================== drawing to 3D ============================== */
 /* Ideal directions for a centre with s electron domains, given the unit vectors to the neighbours already placed.
    The drawing lies in the xy-plane, so z is the default normal. */
@@ -3459,9 +3496,89 @@ function optimise3D(){
   const A=mol.atoms,K=chemKnown(A,frame.bonds),{ord,chg}=assignOrders(A,frame.bonds,K);
   const atoms=A.map((a,i)=>({e:a.e,q:chg[i]||0,rad:a.rad||0,p:a.p.slice()})),bonds=frame.bonds.map(([i,j],k)=>[i,j,ord[k]]);
   dmsg('Optimising…');
-  setTimeout(()=>{const res=uffOptimise(atoms,bonds);
-    edit(()=>{A.forEach((a,i)=>a.p=atoms[i].p);dmsg(`UFF energy ${fmt(res.E,2)} kcal/mol after ${res.it} steps${res.conv?'':' (not fully converged)'}`+(res.ff.approx.length?`; approximate parameters for ${[...new Set(res.ff.approx)].join(', ')}`:'')+'.')})},20);
+  uffLive(atoms,bonds,(res,X)=>{
+    atoms.forEach((a,i)=>a.p=[X[3*i],X[3*i+1],X[3*i+2]]);
+    const how=res.stopped?`stopped after ${res.it} steps (not converged)`:`after ${res.it} steps${res.conv?'':' (not fully converged)'}`;
+    edit(()=>{A.forEach((a,i)=>a.p=atoms[i].p);dmsg(`UFF energy ${fmt(res.E,2)} kcal/mol ${how}`+(res.ff.approx.length?`; approximate parameters for ${[...new Set(res.ff.approx)].join(', ')}`:'')+'.'+(res.stopped?' Undo brings back the previous geometry.':''))});
+  });
 }
+/* Live UFF run in a window: the minimiser runs in ~30 ms slices between repaints, the plot follows, Stop keeps the geometry reached. */
+const UFFW={run:null,hist:[],scale:'E',res:null};
+function uffLive(atoms,bonds,done){
+  const ff=uffSetup(atoms.map(a=>({e:a.e,q:a.q||0,rad:a.rad||0})),bonds),X=Float64Array.from(atoms.flatMap(a=>a.p));
+  const gen=uffSteps(ff,X),t0=performance.now(),R={stop:false};
+  UFFW.run=R;UFFW.hist=[gen.next().value];UFFW.res=null;
+  $('uffTitle').textContent=`UFF optimisation · ${formula(atoms.map(a=>a.e))}, ${atoms.length} atoms`;
+  $('uffMsg').className='msg';$('uffMsg').textContent='Running…';$('uffStop').hidden=false;$('uffClose').disabled=true;$('uffCsv').disabled=true;
+  const dlg=$('uffDlg');if(!dlg.open){try{dlg.showModal()}catch{dlg.setAttribute('open','')}}
+  $('uffStop').focus();uffDraw();
+  const slice=()=>{
+    if(UFFW.run!==R)return;
+    const ts=performance.now();let r=null;
+    while(!R.stop&&performance.now()-ts<30){r=gen.next();if(r.done)break;UFFW.hist.push(r.value)}
+    const fin=r&&r.done,last=UFFW.hist[UFFW.hist.length-1];
+    if(fin||R.stop){
+      const res=fin?r.value:{E:last.E,it:last.it,conv:false,rms:last.rms,stopped:true};
+      if(!fin)gen.return();
+      res.ff=ff;res.ms=performance.now()-t0;UFFW.res=res;UFFW.run=null;uffDraw();uffEnd(res);done(res,X);return;
+    }
+    uffDraw();setTimeout(slice,0);
+  };
+  setTimeout(slice,20);
+}
+function uffEnd(res){
+  const h=UFFW.hist,E0=h[0].E,v=res.stopped?'Stopped':res.conv?'Converged':'Not converged';
+  const why=res.stopped?'Stopped by you; the geometry reached so far is kept.':res.conv?(res.rms<UFF_GTOL?`RMS gradient under ${UFF_GTOL.toExponential(0)} kcal/(mol·Å).`:`Energy stopped changing with the RMS gradient under ${(UFF_GTOL*100).toExponential(0)} kcal/(mol·Å).`):'Reached the step limit (2000) before converging.';
+  const m=$('uffMsg');m.className='msg'+(res.conv?'':' err');
+  m.textContent=`${v} after ${res.it} steps in ${res.ms<1000?Math.round(res.ms)+' ms':fmt(res.ms/1000,1)+' s'}. ${why} Energy ${fmt(E0,2)} → ${fmt(res.E,2)} kcal/mol (${fmt(res.E-E0,2)}).`+
+    (res.ff.approx.length?` Approximate UFF parameters for ${[...new Set(res.ff.approx)].join(', ')}.`:'');
+  $('uffStop').hidden=true;$('uffClose').disabled=false;$('uffCsv').disabled=false;$('uffClose').focus();
+}
+function uffDraw(){
+  const h=UFFW.hist,svg=$('uffPlot'),W=svg.clientWidth||700,H=svg.clientHeight||340,last=h[h.length-1];
+  [...$('uffScale').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===UFFW.scale));
+  $('uffStat').innerHTML=last?[['Step',String(last.it)],['Energy',fmt(last.E,3)+' kcal/mol'],['RMS gradient',last.rms.toExponential(2)],['Step length',last.it?last.step.toExponential(2)+' Å':'—']].map(([k,v])=>`<div><span>${k}</span>${esc(v)}</div>`).join(''):'';
+  if(!h.length){svg.innerHTML='';return}
+  const L=58,Rm=14,T=22,gap=40,ph=(H-T-gap-26)/2,pw=W-L-Rm,xmax=Math.max(10,last.it);
+  const X=i=>L+pw*i/xmax,f3=v=>v.toFixed(1);
+  const ticks=(lo,hi,n)=>{const st=Math.pow(10,Math.floor(Math.log10((hi-lo)/n||1))),m=[1,2,5,10].find(k=>(hi-lo)/(st*k)<=n)*st,o=[];for(let v=Math.ceil(lo/m)*m;v<=hi+1e-9*m;v+=m)o.push(v);return o};
+  let out='';
+  const panel=(y0,title,pts,lo,hi,log,cls,yt,lines)=>{
+    const Y=v=>y0+ph-(ph*((log?Math.log10(v):v)-lo)/((hi-lo)||1));
+    out+=`<text class="ttl" x="${L}" y="${y0-7}">${title}</text>`;
+    yt.forEach(v=>{const y=Y(log?Math.pow(10,v):v);out+=`<line class="gr" x1="${L}" x2="${L+pw}" y1="${f3(y)}" y2="${f3(y)}"/><text x="${L-6}" y="${f3(y+3.5)}" text-anchor="end">${log?'1e'+v:Math.abs(v)>=1e4?v.toExponential(1):+v.toFixed(6)}</text>`});
+    (lines||[]).forEach(([v,c,lab])=>{const lv=log?Math.log10(v):v;if(lv<lo||lv>hi)return;const y=Y(v);out+=`<line class="${c}" x1="${L}" x2="${L+pw}" y1="${f3(y)}" y2="${f3(y)}"/><text class="${c==='thr'?'lt':''}" x="${L+pw-4}" y="${f3(y-4)}" text-anchor="end">${lab}</text>`});
+    const P=pts.filter(p=>p[1]>0||!log);
+    out+=`<polyline class="${cls}" points="${P.map(([i,v])=>f3(X(i))+','+f3(Y(v))).join(' ')}"/>`;
+    if(P.length===1)out+=`<circle cx="${f3(X(P[0][0]))}" cy="${f3(Y(P[0][1]))}" r="2.5" class="${cls}"/>`;
+    out+=`<rect class="ax" x="${L}" y="${y0}" width="${pw}" height="${ph}"/>`;
+  };
+  /* energy panel */
+  const Emin=Math.min(...h.map(p=>p.E));
+  if(UFFW.scale==='dE'){
+    const pts=h.map(p=>[p.it,p.E-Emin]),pos=pts.map(p=>p[1]).filter(v=>v>0),lo=pos.length?Math.floor(Math.log10(Math.min(...pos))):-6,hi=pos.length?Math.ceil(Math.log10(Math.max(...pos))):0;
+    const yt=[];for(let k=lo;k<=Math.max(hi,lo+1);k+=Math.max(1,Math.ceil((hi-lo)/6)))yt.push(k);
+    panel(T,'E − E<tspan baseline-shift="sub" font-size="8">min</tspan> (kcal/mol, log scale)',pts,lo,Math.max(hi,lo+1),true,'cE',yt);
+  }else{
+    let lo=Emin,hi=Math.max(...h.map(p=>p.E));if(hi-lo<1e-6){lo-=1;hi+=1}const pad=(hi-lo)*.06;
+    const yt=ticks(lo-pad,hi+pad,5);panel(T,'Energy (kcal/mol)',h.map(p=>[p.it,p.E]),lo-pad,hi+pad,false,'cE',yt);
+  }
+  /* gradient panel, log scale, with the convergence thresholds */
+  const gs=h.map(p=>p.rms).filter(v=>v>0),glo=Math.min(Math.floor(Math.log10(Math.min(...gs,UFF_GTOL))),-5),ghi=Math.max(Math.ceil(Math.log10(Math.max(...gs))),glo+2);
+  const gyt=[];for(let k=glo;k<=ghi;k+=Math.max(1,Math.ceil((ghi-glo)/6)))gyt.push(k);
+  panel(T+ph+gap,'RMS gradient (kcal/mol/Å, log scale)',h.map(p=>[p.it,p.rms]),glo,ghi,true,'cG',gyt,[[UFF_GTOL,'thr','converged'],[UFF_GTOL*100,'thr2','converged if E stops changing']]);
+  ticks(0,xmax,8).forEach(v=>{if(X(v)<L+pw-40)out+=`<text x="${f3(X(v))}" y="${H-8}" text-anchor="middle">${v}</text>`});
+  out+=`<text x="${L+pw}" y="${H-8}" text-anchor="end" class="ttl">step</text>`;
+  svg.innerHTML=out;
+  svg.setAttribute('aria-label',`Energy and RMS gradient over ${last.it} steps: energy ${fmt(h[0].E,2)} to ${fmt(last.E,2)} kcal/mol, RMS gradient ${h[0].rms.toExponential(1)} to ${last.rms.toExponential(1)}.`);
+}
+$('uffStop').onclick=()=>{if(UFFW.run)UFFW.run.stop=true};
+$('uffClose').onclick=()=>{if(!UFFW.run)$('uffDlg').close()};
+$('uffDlg').addEventListener('cancel',e=>{if(UFFW.run){e.preventDefault();UFFW.run.stop=true}});
+$('uffScale').addEventListener('click',e=>{const b=e.target.closest('button');if(b){UFFW.scale=b.dataset.s;uffDraw()}});
+$('uffCsv').onclick=async()=>{const t='step,energy_kcal_mol,rms_gradient_kcal_mol_A,step_length_A\n'+UFFW.hist.map(p=>[p.it,p.E.toFixed(6),p.rms.toExponential(4),p.step.toFixed(6)].join(',')).join('\n')+'\n';
+  try{await navigator.clipboard.writeText(t);$('uffMsg').textContent+=' Data copied as CSV.'}catch{$('uffMsg').textContent+=' Copy failed: the browser refused clipboard access.'}};
+window.addEventListener('resize',()=>{if($('uffDlg').open)uffDraw()});
 $('dFillH').onclick=fillH;$('dUff').onclick=optimise3D;
 function skStats(){
   const an=SK.an||(SK.an=skAnalyze()),n=an.atoms.length,bad=an.issues.filter(x=>x.lvl==='err'||x.lvl==='warn').length;
@@ -3514,7 +3631,7 @@ window.dimerforge={parseXYZ,parseCIF,elementOf,euler,neighbours,load,setTab,tidy
   get picks(){return picks},get mol(){return mol},get frame(){return frame},get cryst(){return cryst},get partner(){return partner},state,EXP,D,render,select:ids=>{D.sel=ids.map(i=>mol.atoms[i].id);render()},
   loadPair:i=>{cryst.pairSel=i;loadPair()},selectCrystalMol,get out(){return outText},
   SCAN,scanDef,buildMap,generateScan,syncScan,get mapData(){return mapData},resetAll,applyTheme,setDock,setDockH,openHelp,helpSearch,
-  valences,valenceReport,assignOrders,chemKnown,perceive,uffSetup,uffMinimize,uffOptimise,drawingTo3D,build3D,dgEmbed,drawnEZ,molblock,parseMolblock,foldHydrogens,
+  valences,valenceReport,assignOrders,chemKnown,perceive,uffSetup,uffMinimize,uffSteps,uffOptimise,UFFW,drawingTo3D,build3D,dgEmbed,drawnEZ,molblock,parseMolblock,foldHydrogens,
   SK,RDK,rdk,skAnalyze,skClick,skKey,skEdit,skUndo,skRedo,skLoadSmiles,skTidy,skFromA,skBuild,SKS,skExportSet,skFile,skSave,setMode,check3D,fillH,optimise3D,guard3D,
   skScreen:(x,y)=>skGeo().S(x,y)};
 }

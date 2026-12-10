@@ -10,8 +10,12 @@ All notable changes to DimerForge. Versions follow [Semantic Versioning](https:/
 - **Build 3D as molecule A**: hydrogens, a start from the drawing (or a distance-geometry embedding for bridged and caged rings) and a **UFF** optimisation (Rappé et al. 1992; typing as in RDKit, energies agree with RDKit's UFF). Molecule A keeps the drawn bond orders and formal charges, which the MOL/SDF export writes, and the Export tab's charges and multiplicities follow the drawing. **Optimise (UFF)** relaxes molecule A in 3D edit.
 - **RDKit.js** 2026.9.2 vendored in `vendor/rdkit/` (BSD licence) for SMILES, InChI, sanitisation and 2D layout. It runs offline, in a hidden frame with its own Content-Security-Policy.
 - **Save from the 2D sketch**: write the drawn molecule, or optionally a dimer of two copies placed with the Dimer tab's current parameters, as XYZ, PDB, MOL/SDF, Gaussian or ORCA, without replacing molecule A. The molecule is built in 3D (hydrogens and UFF) first; charge, multiplicity, bond orders and formal charges come from the drawing, and a clash in the dimer is flagged.
+- **UFF convergence window**: **Optimise (UFF)** in 3D edit opens a window that plots the energy (or ΔE on a log scale) and the RMS gradient against the step while the optimiser runs, with both convergence thresholds marked, a **Stop** button (or Esc) that keeps the geometry reached, and **Copy CSV** for the data.
 - Manual sections on the valence rules, 3D structures and UFF, and RDKit.js.
 - **Built-in manual** in English: **Help** in the top bar (or <kbd>F1</kbd>, or <kbd>?</kbd>) opens it over the workspace, with a contents list and a search box that highlights matches; a **?** button on each tool tab, and on the dock, opens its own section. It covers how to use every tool and the science and conventions behind them (molecular frame, placement of B, contacts and clashes, bonds and elements, crystal handling, Tidy, file formats, scan conventions, references), with diagrams that follow the light and dark themes.
+
+### Fixed
+- UFF atom typing of two-coordinate sulfur next to a double bond outside an aromatic ring (thioethers such as thioanisole, the 1,3-dithiole rings of TTF and BEDT-TTF): it was taken as conjugated sp² sulfur (S_R, with C_R neighbours) and is now sp³ (S_3+2), as in RDKit. TTF's UFF energy was off by 46 kcal/mol at the minimum and now agrees with RDKit's to 10⁻⁴ kcal/mol.
 
 ### Changed
 - The MOL/SDF export takes an atom with more bonds than the neutral element allows as the matching ion (ammonium N⁺, borate B⁻) when it guesses charges.
